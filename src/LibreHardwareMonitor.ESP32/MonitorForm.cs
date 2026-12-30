@@ -17,6 +17,10 @@ internal sealed class MonitorForm : Form
     private string _sensorDetails = "";
     private Task? _worker;
     private bool _canClose;
+    private bool _started;
+    private readonly Icon _appIcon = LoadAppIcon();
+    private readonly NotifyIcon _trayIcon = new();
+    private readonly ContextMenuStrip _trayMenu = new();
     private volatile bool _autoConnect = true;
 
     public MonitorForm()
@@ -26,6 +30,27 @@ internal sealed class MonitorForm : Form
         Height = 225;
         StartPosition = FormStartPosition.CenterScreen;
         WindowState = FormWindowState.Minimized;
+        ShowInTaskbar = false;
+        _trayMenu.Items.Add("Abrir monitor", null, (_, _) => RestoreFromTray());
+        _trayMenu.Items.Add("Salir", null, (_, _) => Close());
+        Icon = _appIcon;
+        _trayIcon.Icon = _appIcon;
+        _trayIcon.Text = "Hardware Monitor ESP32";
+        _trayIcon.ContextMenuStrip = _trayMenu;
+        _trayIcon.DoubleClick += (_, _) => RestoreFromTray();
+        _trayIcon.Visible = true;
+        Resize += (_, _) =>
+        {
+            if (_started && WindowState == FormWindowState.Minimized)
+                HideInTray();
+        };
+        FormClosed += (_, _) =>
+        {
+            _trayIcon.Visible = false;
+            _trayIcon.Dispose();
+            _trayMenu.Dispose();
+            _appIcon.Dispose();
+        };
         var layout = new FlowLayoutPanel
         {
             Dock = DockStyle.Fill, Padding = new Padding(12),
@@ -60,6 +85,8 @@ internal sealed class MonitorForm : Form
         };
         Shown += (_, _) =>
         {
+            _started = true;
+            BeginInvoke(HideInTray);
             RefreshPorts();
             _worker = Task.Run(() => MonitorAsync(_stop.Token));
         };
@@ -76,6 +103,26 @@ internal sealed class MonitorForm : Form
         };
     }
 
+    private static Icon LoadAppIcon()
+    {
+        using var stream = typeof(MonitorForm).Assembly.GetManifestResourceStream("HardwareMonitorESP32.monitor.ico")
+            ?? throw new InvalidOperationException("No se encontró el icono integrado.");
+        using var icon = new Icon(stream);
+        return (Icon)icon.Clone();
+    }
+    private void HideInTray()
+    {
+        Hide();
+        ShowInTaskbar = false;
+    }
+
+    private void RestoreFromTray()
+    {
+        ShowInTaskbar = true;
+        WindowState = FormWindowState.Normal;
+        Show();
+        Activate();
+    }
     private void RefreshPorts()
     {
         string? selected = _ports.SelectedItem as string;

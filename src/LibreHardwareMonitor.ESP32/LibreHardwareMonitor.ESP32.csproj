@@ -8,8 +8,10 @@
     <AssemblyName>HardwareMonitorESP32</AssemblyName>
     <PlatformTarget>x64</PlatformTarget>
     <ApplicationManifest>app.manifest</ApplicationManifest>
+    <ApplicationIcon>monitor.ico</ApplicationIcon>
   </PropertyGroup>
   <ItemGroup>
+    <EmbeddedResource Include="monitor.ico" LogicalName="HardwareMonitorESP32.monitor.ico" />
     <ProjectReference Include="..\LibreHardwareMonitorLib\LibreHardwareMonitorLib.csproj" />
     <PackageReference Include="System.IO.Ports" Version="11.0.1" />
   </ItemGroup>
