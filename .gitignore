@@ -1,0 +1,10 @@
+# Compilación local de .NET
+**/bin/
+**/obj/
+.vs/
+*.user
+*.suo
+
+# Archivos del editor
+.vscode/
+*.tmp
