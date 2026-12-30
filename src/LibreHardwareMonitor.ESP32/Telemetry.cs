@@ -29,6 +29,19 @@ internal static class Telemetry
         }
     }
 
+    public static List<string> UpdateForDiagnostics(IEnumerable<IHardware> roots)
+    {
+        var errors = new List<string>();
+        foreach (var hardware in HardwareTree(roots))
+        {
+            try { hardware.Update(); }
+            catch (Exception ex)
+            {
+                errors.Add($"ERROR {hardware.Name} ({hardware.Identifier}): {ex.GetType().Name}: {ex.Message}");
+            }
+        }
+        return errors;
+    }
     public static void Update(IHardware hardware)
     {
         hardware.Update();
@@ -86,8 +99,34 @@ internal static class Telemetry
         return "M," + string.Join(",", values.Select(v => v.ToString("F2", CultureInfo.InvariantCulture))) + "\n";
     }
 
-    public static string Describe(IEnumerable<IHardware> roots) =>
-        string.Join(Environment.NewLine, HardwareTree(roots).SelectMany(h =>
-            h.Sensors.Select(s => $"{h.Name} | {s.Identifier} | {s.SensorType} | {s.Name} = " +
-                (s.Value?.ToString("F2", CultureInfo.InvariantCulture) ?? "N/D"))));
+    public static string Describe(IEnumerable<IHardware> roots)
+    {
+        var lines = new List<string>();
+        foreach (var hardware in HardwareTree(roots))
+        {
+            try
+            {
+                foreach (var sensor in hardware.Sensors)
+                {
+                    string label = $"{hardware.Name} | {sensor.Identifier} | {sensor.SensorType} | {sensor.Name}";
+                    try
+                    {
+                        float? value = sensor.Value;
+                        lines.Add(label + " = " + (value is float v && float.IsFinite(v)
+                            ? v.ToString("F2", CultureInfo.InvariantCulture)
+                            : "N/D (sin lectura válida)"));
+                    }
+                    catch (Exception ex)
+                    {
+                        lines.Add(label + $" = ERROR {ex.GetType().Name}: {ex.Message}");
+                    }
+                }
+            }
+            catch (Exception ex)
+            {
+                lines.Add($"ERROR {hardware.Name}: {ex.GetType().Name}: {ex.Message}");
+            }
+        }
+        return string.Join(Environment.NewLine, lines);
+    }
 }

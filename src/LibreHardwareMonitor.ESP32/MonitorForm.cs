@@ -25,6 +25,7 @@ internal sealed class MonitorForm : Form
         Width = 620;
         Height = 225;
         StartPosition = FormStartPosition.CenterScreen;
+        WindowState = FormWindowState.Minimized;
         var layout = new FlowLayoutPanel
         {
             Dock = DockStyle.Fill, Padding = new Padding(12),
@@ -147,12 +148,18 @@ internal sealed class MonitorForm : Form
             computer.Open();
             while (!token.IsCancellationRequested)
             {
-                foreach (var hardware in computer.Hardware)
-                    Telemetry.Update(hardware);
+                var sensorErrors = Telemetry.UpdateForDiagnostics(computer.Hardware);
                 string details = Telemetry.Describe(computer.Hardware);
+                if (sensorErrors.Count > 0)
+                    details = string.Join(Environment.NewLine, sensorErrors) + Environment.NewLine + details;
                 string packet = "";
                 string? error = null;
-                try { packet = Telemetry.Packet(computer.Hardware); }
+                try
+                {
+                    if (sensorErrors.Count > 0)
+                        throw new InvalidOperationException(sensorErrors[0]);
+                    packet = Telemetry.Packet(computer.Hardware);
+                }
                 catch (InvalidOperationException ex) { error = ex.Message; }
 
                 if (_autoConnect && _requestedPort != null

@@ -33,11 +33,10 @@ internal static class Program
         try
         {
             computer.Open();
-            foreach (var hardware in computer.Hardware)
-                Telemetry.Update(hardware);
+            Telemetry.UpdateForDiagnostics(computer.Hardware);
             Thread.Sleep(1000);
-            foreach (var hardware in computer.Hardware)
-                Telemetry.Update(hardware);
+            foreach (string error in Telemetry.UpdateForDiagnostics(computer.Hardware))
+                output.WriteLine(error);
             output.WriteLine(Telemetry.Describe(computer.Hardware));
             output.WriteLine("Paquete: " + Telemetry.Packet(computer.Hardware).TrimEnd('\n'));
             return 0;
