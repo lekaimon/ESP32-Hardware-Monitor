@@ -17,6 +17,7 @@ internal sealed class MonitorForm : Form
     private string _sensorDetails = "";
     private Task? _worker;
     private bool _canClose;
+    private volatile bool _autoConnect = true;
 
     public MonitorForm()
     {
@@ -39,6 +40,7 @@ internal sealed class MonitorForm : Form
         _refresh.Click += (_, _) => RefreshPorts();
         _connect.Click += (_, _) =>
         {
+            _autoConnect = false;
             if (_requestedPort != null)
                 _requestedPort = null;
             else if (_ports.SelectedItem is string port)
@@ -102,6 +104,22 @@ internal sealed class MonitorForm : Form
         _connect.Enabled = requested || _ports.SelectedItem != null;
     }
 
+    private void RefreshPortSelection(string? port)
+    {
+        if (IsDisposed || !IsHandleCreated)
+            return;
+        try
+        {
+            BeginInvoke(() =>
+            {
+                RefreshPorts();
+                if (port != null && _ports.Items.Contains(port))
+                    _ports.SelectedItem = port;
+                UpdateControls();
+            });
+        }
+        catch (InvalidOperationException) { }
+    }
     private void Report(string status, string packet, string details)
     {
         if (IsDisposed || !IsHandleCreated)
@@ -123,6 +141,7 @@ internal sealed class MonitorForm : Form
         var computer = new Computer { IsCpuEnabled = true, IsGpuEnabled = true };
         SerialPort? serial = null;
         string? openPort = null;
+        DateTime nextScan = DateTime.MinValue;
         try
         {
             computer.Open();
@@ -136,6 +155,36 @@ internal sealed class MonitorForm : Form
                 try { packet = Telemetry.Packet(computer.Hardware); }
                 catch (InvalidOperationException ex) { error = ex.Message; }
 
+                if (_autoConnect && _requestedPort != null
+                    && !SerialPort.GetPortNames().Contains(_requestedPort, StringComparer.OrdinalIgnoreCase))
+                {
+                    _requestedPort = null;
+                    serial?.Dispose();
+                    serial = null;
+                    openPort = null;
+                    RefreshPortSelection(null);
+                }
+
+                if (_autoConnect && _requestedPort == null
+                    && DateTime.UtcNow >= nextScan)
+                {
+                    Report("Buscando ESP32 por USB…", packet, details);
+                    string probe = error == null ? packet : "M,0.00,0.00,0.00,0.00,0.00,0.00,0.00,0.00,1.00\n";
+                    var detected = await SerialPortDetector.FindAndOpenAsync(probe, () => _autoConnect, token);
+                    nextScan = DateTime.UtcNow.AddSeconds(10);
+                    if (detected != null)
+                    {
+                        if (_autoConnect && _requestedPort == null)
+                        {
+                            serial = detected;
+                            openPort = detected.PortName;
+                            _requestedPort = openPort;
+                            RefreshPortSelection(openPort);
+                        }
+                        else
+                            detected.Dispose();
+                    }
+                }
                 string? requested = _requestedPort;
                 if (requested != openPort)
                 {
@@ -143,7 +192,7 @@ internal sealed class MonitorForm : Form
                     serial = null;
                     openPort = null;
                 }
-                string status = error ?? "Sensores disponibles. Selecciona un puerto.";
+                string status = error ?? (_autoConnect ? "Esperando ESP32; reintentando automáticamente." : "Sensores disponibles. Selecciona un puerto.");
                 if (requested != null)
                 {
                     try
@@ -166,7 +215,7 @@ internal sealed class MonitorForm : Form
                             status = $"Transmitiendo por {openPort} · 115200";
                         }
                         else
-                            status = error ?? "Desconectando…";
+                            status = error != null ? $"Conectado a {openPort}; {error}" : "Desconectando…";
                     }
                     catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException or ArgumentException or TimeoutException)
                     {
